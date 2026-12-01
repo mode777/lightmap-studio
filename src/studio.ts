@@ -21,7 +21,7 @@ export async function createStudio(options: StudioOptions = {}): Promise<Studio>
 }
 
 class StudioImpl implements Studio {
-  readonly version = "0.0.0";
+  readonly version = "0.2.0";
   readonly options: StudioOptions;
 
   private readonly loader: StudioLoader;
