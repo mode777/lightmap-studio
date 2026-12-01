@@ -1,5 +1,9 @@
 export { createStudio } from "./studio.js";
 export {
+  DEFAULT_MAX_ATLAS_SIZE,
+  DEFAULT_UNWRAP_TEXELS_PER_UNIT
+} from "./atlas.js";
+export {
   QUALITY_PRESETS,
   isQualityPreset,
   resolveBakeSettings,

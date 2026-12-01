@@ -20,7 +20,7 @@ runtime dependencies. A bundler emits both wasm assets, and the loader resolves
 them beside each dependency's published entry. Consumers do not need
 Emscripten, CMake or a local `lightmapper-wasm` checkout.
 
-The package is pre-1.0: the `0.1.x` line may change its API before `1.0`.
+The package is pre-1.0: the `0.x` line may change its API before `1.0`.
 Changes follow the project's OpenSpec specifications.
 
 ## Quick start
@@ -33,7 +33,7 @@ const studio = await createStudio();
 // Unwrap only (works without WebGL, including in Node).
 const scene = await studio.unwrap(
   [{ name: "floor", positions, normals, indices, albedo: [0.8, 0.8, 0.8] }],
-  { size: 1024, padding: 8 }
+  { texelsPerUnit: 16, padding: 8 }
 );
 
 // Unwrap and bake.
@@ -51,14 +51,14 @@ const result = await studio.bake({
       { position: [0, 2, 0], color: [1, 0.8, 0.6], power: 40, radius: 0.08 }
     ]
   },
-  atlas: { size: 1024, padding: 8 },
+  atlas: { texelsPerUnit: 16, padding: 8 },
   quality: "preview"
 });
 
 // result.scene.litObjects[i].uvs / positions / normals / indices / charts / xref
 // result.scene.litObjects[i].degenerateTriangleCount  triangles xatlas left uncharted
 // result.lightmap       Float32Array, RGBA
-// result.scene.atlas    width, height, chartCount, utilization, padding
+// result.scene.atlas    width, height, chartCount, utilization, padding, texelsPerUnit
 // result.stats          mean, min, max, nonBlackRatio, litPixels
 // result.scene.emissiveObjects  emitters and generated point proxies
 studio.dispose();
@@ -71,6 +71,33 @@ plain values; no three.js type crosses the boundary.
 `atlas.padding` (or `unwrap(..., { padding })`) is xatlas chart padding in
 texels and defaults to `2`. Raise it when dilation or texture filtering bleeds
 between UV islands; the trade-off is lower atlas utilization.
+
+## Atlas sizing
+
+The lightmap is one shared atlas for every lit mesh. Size it by texel density
+with `atlas.texelsPerUnit`: xatlas packs the smallest rectangle that holds the
+scene at that density, and `result.scene.atlas.width` / `height` are the actual
+packed dimensions. They may be rectangular and are not rounded to powers of
+two. Density is texels per world unit. `MeshInput` positions are world space,
+and glTF defines its linear units as meters, so for glTF scenes the number is
+texels per meter.
+
+Density tracks scene scale instead of a fixed pixel budget. A 1 m cube at 16
+texels per unit packs to about 68x44; a 10 x 10 x 3 m room at the same density
+packs to about 280x276. Small props no longer receive hundreds of texels per
+meter while large scenes stay proportional.
+
+`atlas.maxSize` (default `4096`) caps both dimensions. When the requested
+density would exceed the cap, the studio deterministically reduces the density
+and repacks; `result.scene.atlas.texelsPerUnit` always reports the effective
+value. A 4096 atlas costs roughly 512 MiB across the bake's two CPU float
+buffers plus 256 MiB for the GPU texture, so raise `maxSize` only when you
+accept that cost.
+
+`atlas.size` remains the fixed-size escape hatch. It targets a resolution
+instead of a density, and supplying it together with `texelsPerUnit` is a
+validation error. `options.atlasSize` and `options.texelsPerUnit` override the
+selected preset.
 
 ## Lighting model
 
@@ -124,11 +151,14 @@ assets from a custom location.
 
 ## Quality presets
 
-| Preset | Atlas | Hemisphere | Bounces | Dilation | Smooth passes | Interpolation |
+| Preset | Density (texels/unit) | Hemisphere | Bounces | Dilation | Smooth passes | Interpolation |
 |---|---|---|---|---|---|---|
-| `draft` | 512 | 32 | 1 | 4 | 1 | 1 |
-| `preview` | 1024 | 64 | 2 | 8 | 1 | 2 |
-| `final` | 1024 | 128 | 3 | 8 | 2 | 2 |
+| `draft` | 8 | 32 | 1 | 4 | 1 | 1 |
+| `preview` | 16 | 64 | 2 | 8 | 1 | 2 |
+| `final` | 32 | 128 | 3 | 8 | 2 | 2 |
+
+A density of **64 texels per unit** is available as an explicit override for
+hero assets (in the showcase, the density selector offers 8, 16, 32 and 64).
 
 Explicit fields in `options` override the preset. Consumers can pass
 per-scene values as overrides without changing the preset table.
@@ -137,7 +167,12 @@ per-scene values as overrides without changing the preset table.
 studio.bake({
   ...scene,
   quality: "final",
-  options: { bounces: 4, hemisphereWeight: "cosine", smoothPasses: 2 }
+  options: {
+    bounces: 4,
+    texelsPerUnit: 64,
+    hemisphereWeight: "cosine",
+    smoothPasses: 2
+  }
 });
 ```
 

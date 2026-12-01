@@ -52,7 +52,7 @@ export function checkBakeCapabilities(): CapabilityCheck {
 }
 
 export interface BakeSettings {
-  atlasSize: number;
+  texelsPerUnit: number;
   quality: QualityPreset;
   /**
    * Chart padding in atlas texels. The lightmapper's dilation and smoothing
@@ -74,7 +74,7 @@ export interface BakeRunOptions {
 }
 
 export const QUALITY_PRESETS: readonly QualityPreset[] = ["draft", "preview", "final"];
-export const ATLAS_SIZES: readonly number[] = [512, 1024, 2048];
+export const TEXEL_DENSITIES: readonly number[] = [8, 16, 32, 64];
 export const ATLAS_PADDING_OPTIONS: readonly number[] = [2, 4, 8, 12, 16, 24, 32];
 export const BOUNCE_OPTIONS: readonly number[] = [1, 2, 3, 4];
 
@@ -95,7 +95,7 @@ export async function bakeAmbientOcclusion(
       ambient: [0, 0, 0]
     },
     atlas: {
-      size: options.settings.atlasSize,
+      texelsPerUnit: options.settings.texelsPerUnit,
       padding: options.settings.padding
     },
     quality: options.settings.quality,

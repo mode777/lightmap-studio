@@ -60,6 +60,9 @@ function finite(values) {
   for (const value of values) if (!Number.isFinite(value)) return false;
   return true;
 }
+function isPowerOfTwo(value) {
+  return Number.isInteger(value) && value > 0 && (value & (value - 1)) === 0;
+}
 
 async function main() {
   const studio = await createStudio();
@@ -100,8 +103,42 @@ async function main() {
     check("point light falls off between one and two units", ratio > 0.1 && ratio < 0.5, ratio);
     check("point light proxy is returned", far.scene.emissiveObjects.some((object) => object.source === "point"));
 
+    const density = await studio.bake({
+      ...scene(),
+      atlas: { texelsPerUnit: 16, padding: 8 }
+    });
+    check(
+      "density-driven bake reports the effective density",
+      Math.abs(density.scene.atlas.texelsPerUnit - 16) < 0.01,
+      density.scene.atlas.texelsPerUnit
+    );
+    check(
+      "density-driven bake sizes the atlas from the scene",
+      density.width < 512 && density.height < 512,
+      `${density.width}x${density.height}`
+    );
+
+    const capped = await studio.bake({
+      ...scene(),
+      atlas: { texelsPerUnit: 512, maxSize: 128, padding: 8 }
+    });
+    check(
+      "maxSize caps density-derived atlases",
+      capped.width <= 128 && capped.height <= 128,
+      `${capped.width}x${capped.height}`
+    );
+    check(
+      "capped atlas reports a reduced effective density",
+      capped.scene.atlas.texelsPerUnit > 0 && capped.scene.atlas.texelsPerUnit < 512,
+      capped.scene.atlas.texelsPerUnit
+    );
     const first = await studio.bake(scene());
     const second = await studio.bake(scene());
+    check(
+      "packed atlas uses tight non-power-of-two bounds",
+      !isPowerOfTwo(first.scene.atlas.width) || !isPowerOfTwo(first.scene.atlas.height),
+      `${first.scene.atlas.width}x${first.scene.atlas.height}`
+    );
     check(
       "atlas metadata is deterministic",
       first.scene.atlas.width === second.scene.atlas.width &&

@@ -90,7 +90,7 @@ function assertManifest(consumerRoot) {
     throw new Error("lightmap-studio is not a real installed directory");
   }
   const installed = JSON.parse(readFileSync(path.join(installedRoot, "package.json"), "utf8"));
-  if (installed.version !== "0.2.0") {
+  if (installed.version !== "0.3.0") {
     throw new Error(`unexpected installed version ${installed.version}`);
   }
   for (const [name, range] of Object.entries(installed.dependencies ?? {})) {

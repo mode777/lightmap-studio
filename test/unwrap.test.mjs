@@ -25,6 +25,41 @@ function quad(offset = 0, name = "quad") {
   };
 }
 
+function scaledQuad(scale, name = "quad") {
+  const q = quad(0, name);
+  for (let i = 0; i < q.positions.length; i += 1) q.positions[i] *= scale;
+  return q;
+}
+
+function cube(size = 1, name = "cube") {
+  const s = size / 2;
+  const positions = [];
+  const normals = [];
+  const indices = [];
+  const faces = [
+    [[-s, -s, s], [s, -s, s], [s, s, s], [-s, s, s], [0, 0, 1]],
+    [[s, -s, -s], [-s, -s, -s], [-s, s, -s], [s, s, -s], [0, 0, -1]],
+    [[s, -s, s], [s, -s, -s], [s, s, -s], [s, s, s], [1, 0, 0]],
+    [[-s, -s, -s], [-s, -s, s], [-s, s, s], [-s, s, -s], [-1, 0, 0]],
+    [[-s, s, s], [s, s, s], [s, s, -s], [-s, s, -s], [0, 1, 0]],
+    [[-s, -s, -s], [s, -s, -s], [s, -s, s], [-s, -s, s], [0, -1, 0]]
+  ];
+  for (const [a, b, c, d, normal] of faces) {
+    const base = positions.length / 3;
+    for (const vertex of [a, b, c, d]) {
+      positions.push(...vertex);
+      normals.push(...normal);
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  return {
+    name,
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    indices: new Uint32Array(indices)
+  };
+}
+
 test("normalizes atlas texels and clamps the exact edge", () => {
   assert.equal(normalizeAtlasUv(0, 512), 0);
   assert.equal(normalizeAtlasUv(256, 512), 0.5);
@@ -87,6 +122,88 @@ test("unwraps multiple meshes into one shared atlas", async () => {
         ]
       );
     }
+  } finally {
+    xatlas.destroy?.();
+  }
+});
+
+test("density sizing scales the atlas with the scene", async () => {
+  const xatlas = await createXAtlas();
+  try {
+    const small = unwrapMeshes([quad(0, "small")], {
+      module: xatlas,
+      texelsPerUnit: 16
+    });
+    const large = unwrapMeshes([scaledQuad(10, "large")], {
+      module: xatlas,
+      texelsPerUnit: 16
+    });
+
+    assert.ok(small.atlas.width < 128);
+    assert.ok(small.atlas.height < 128);
+    assert.ok(large.atlas.width > small.atlas.width * 5);
+    assert.ok(large.atlas.height > small.atlas.height * 5);
+    assert.ok(Math.abs(small.atlas.texelsPerUnit - 16) < 0.01);
+    assert.ok(Math.abs(large.atlas.texelsPerUnit - 16) < 0.01);
+  } finally {
+    xatlas.destroy?.();
+  }
+});
+
+test("fixed-size sizing remains available and reports an effective density", async () => {
+  const xatlas = await createXAtlas();
+  try {
+    const scene = unwrapMeshes([quad()], { module: xatlas, size: 1024 });
+    assert.ok(scene.atlas.width > 256);
+    assert.ok(scene.atlas.height > 256);
+    assert.ok(scene.atlas.texelsPerUnit > 100);
+  } finally {
+    xatlas.destroy?.();
+  }
+});
+
+test("maxSize caps density-derived atlases deterministically", async () => {
+  const xatlas = await createXAtlas();
+  try {
+    const options = {
+      module: xatlas,
+      texelsPerUnit: 2048,
+      maxSize: 512
+    };
+    const first = unwrapMeshes([cube()], options);
+    const second = unwrapMeshes([cube()], options);
+
+    assert.ok(first.atlas.width <= 512);
+    assert.ok(first.atlas.height <= 512);
+    assert.ok(first.atlas.texelsPerUnit > 0);
+    assert.ok(first.atlas.texelsPerUnit < 2048);
+    assert.equal(second.atlas.width, first.atlas.width);
+    assert.equal(second.atlas.height, first.atlas.height);
+    assert.equal(second.atlas.texelsPerUnit, first.atlas.texelsPerUnit);
+  } finally {
+    xatlas.destroy?.();
+  }
+});
+
+test("invalid atlas sizing is rejected", async () => {
+  const xatlas = await createXAtlas();
+  try {
+    assert.throws(
+      () => unwrapMeshes([quad()], { module: xatlas, texelsPerUnit: 0 }),
+      /texelsPerUnit/
+    );
+    assert.throws(
+      () => unwrapMeshes([quad()], { module: xatlas, size: 512, texelsPerUnit: 16 }),
+      /mutually exclusive/
+    );
+    assert.throws(
+      () => unwrapMeshes([quad()], { module: xatlas, maxSize: 0 }),
+      /maxSize/
+    );
+    assert.throws(
+      () => unwrapMeshes([quad()], { module: xatlas, maxSize: 1.5 }),
+      /positive integer/
+    );
   } finally {
     xatlas.destroy?.();
   }
@@ -185,6 +302,20 @@ test("studio.unwrap runs without WebGL in Node", async () => {
     assert.equal(scene.litObjects.length, 1);
     assert.ok(scene.atlas.width > 0);
     assert.equal(scene.emissiveObjects.length, 0);
+  } finally {
+    studio.dispose();
+  }
+});
+
+test("studio.unwrap defaults to the preview density and validates sizing", async () => {
+  const studio = await createStudio();
+  try {
+    const scene = await studio.unwrap([quad()]);
+    assert.ok(Math.abs(scene.atlas.texelsPerUnit - 16) < 0.01);
+    await assert.rejects(
+      () => studio.unwrap([quad()], { size: 512, texelsPerUnit: 16 }),
+      (error) => error instanceof StudioError && error.code === "validation"
+    );
   } finally {
     studio.dispose();
   }

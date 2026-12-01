@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  DEFAULT_MAX_ATLAS_SIZE,
   QUALITY_PRESETS,
   StudioError,
   createEmissiveSphere,
@@ -23,14 +24,16 @@ function environment(overrides = {}) {
 }
 
 test("quality presets expose the documented defaults", () => {
-  assert.equal(QUALITY_PRESETS.draft.atlasSize, 512);
+  assert.equal(QUALITY_PRESETS.draft.texelsPerUnit, 8);
   assert.equal(QUALITY_PRESETS.draft.hemisphereSize, 32);
   assert.equal(QUALITY_PRESETS.draft.bounces, 1);
-  assert.equal(QUALITY_PRESETS.preview.atlasSize, 1024);
+  assert.equal(QUALITY_PRESETS.preview.texelsPerUnit, 16);
   assert.equal(QUALITY_PRESETS.preview.hemisphereSize, 64);
   assert.equal(QUALITY_PRESETS.preview.bounces, 2);
+  assert.equal(QUALITY_PRESETS.final.texelsPerUnit, 32);
   assert.equal(QUALITY_PRESETS.final.hemisphereSize, 128);
   assert.equal(QUALITY_PRESETS.final.bounces, 3);
+  assert.equal(DEFAULT_MAX_ATLAS_SIZE, 4096);
 });
 
 test("explicit overrides win over preset values", () => {
@@ -44,9 +47,62 @@ test("explicit overrides win over preset values", () => {
     true
   );
   assert.equal(settings.atlasSize, 2048);
+  assert.equal(settings.texelsPerUnit, null);
+  assert.equal(settings.maxSize, 4096);
   assert.equal(settings.atlasPadding, 12);
   assert.equal(settings.hemisphereSize, 64);
   assert.equal(settings.bounces, 3);
+});
+
+test("density is the default sizing mode and can be overridden", () => {
+  const preset = resolveBakeSettings({ meshes: [], quality: "final" }, true);
+  assert.equal(preset.atlasSize, null);
+  assert.equal(preset.texelsPerUnit, 32);
+
+  const density = resolveBakeSettings(
+    { meshes: [], atlas: { texelsPerUnit: 24, maxSize: 2048 } },
+    true
+  );
+  assert.equal(density.atlasSize, null);
+  assert.equal(density.texelsPerUnit, 24);
+  assert.equal(density.maxSize, 2048);
+
+  const fromOptions = resolveBakeSettings(
+    { meshes: [], options: { texelsPerUnit: 64 } },
+    true
+  );
+  assert.equal(fromOptions.texelsPerUnit, 64);
+});
+
+test("atlas sizing modes are mutually exclusive and validated", () => {
+  assert.throws(
+    () =>
+      resolveBakeSettings(
+        { meshes: [], atlas: { size: 1024, texelsPerUnit: 16 } },
+        true
+      ),
+    (error) => error instanceof StudioError && error.code === "validation"
+  );
+  assert.throws(
+    () =>
+      resolveBakeSettings(
+        { meshes: [], atlas: { size: 1024 }, options: { texelsPerUnit: 16 } },
+        true
+      ),
+    /mutually exclusive/
+  );
+  for (const texelsPerUnit of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => resolveBakeSettings({ meshes: [], atlas: { texelsPerUnit } }, true),
+      /texelsPerUnit/
+    );
+  }
+  for (const maxSize of [0, -1, 1.5, Number.NaN]) {
+    assert.throws(
+      () => resolveBakeSettings({ meshes: [], atlas: { maxSize } }, true),
+      /maxSize/
+    );
+  }
 });
 
 test("atlas padding can be overridden and rejects invalid values", () => {

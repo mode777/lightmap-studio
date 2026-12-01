@@ -32,6 +32,7 @@
 - Bakes must stay deterministic: call `lmSeed(0)` before each bake and zero the post-process ping-pong buffer; repeated-bake checks require <1e-6 drift.
 - Lightmap UVs are finite and in `[0, 1)`. `normalizeAtlasUv` clamps the atlas edge to `UV_MAX` because the lightmapper's positive-mod maps 1.0 to 0.0; out-of-range UVs are rejected. Triangles xatlas leaves uncharted (`chartIndex === -1`, e.g. zero-area or sub-texel input triangles) are dropped from `indices` and counted in `UnwrappedObject.degenerateTriangleCount`; they must not abort the bake.
 - There is no directional light. Sky light is linear RGBA equirectangular data in bottom-up rows; point lights become emissive sphere proxies (see README).
+- Atlas sizing is texel density by default (`texelsPerUnit`: draft 8, preview 16, final 32; 64 is an explicit override) with a default `maxSize` of 4096. `atlas.size` remains the fixed-size escape hatch and is mutually exclusive with density. Never let an uncapped density reach the lightmapper: 4096² already costs about 768 MiB across CPU buffers and the GPU texture.
 - `lightmapper-wasm` must stay >= 0.2.0: `lmSeed`/`_srand` are required for deterministic bakes.
 
 ## Packaging and releases
@@ -39,7 +40,7 @@
 - Default branch is `Main` (capital M); CI triggers there.
 - Published files are only `dist/`, `README.md` and `LICENSE`; `test:pack` fails if `src/`, `test/`, `scripts/`, `.github/`, tsconfig or the lockfile leaks into the tarball.
 - A `v<version>` tag triggers the release workflow and must equal `package.json` (`scripts/check-release-version.mjs`). Do not tag or publish unless asked.
-- On a version bump, update the hardcoded `0.1.0`/`0.2.0` expectations in `scripts/consumer-test.mjs` and `StudioImpl.version` in `src/studio.ts`.
+- On a version bump, update the installed `lightmap-studio` version expectation in `scripts/consumer-test.mjs` and `StudioImpl.version` in `src/studio.ts` (the `lightmapper-wasm`/`xatlas-wasm` 0.2.0 expectations track those dependencies, not this package).
 
 ## OpenSpec
 

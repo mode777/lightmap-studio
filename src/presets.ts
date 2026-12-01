@@ -1,3 +1,4 @@
+import { resolveAtlasSizing } from "./atlas.js";
 import { StudioError } from "./errors.js";
 import type {
   BakeInput,
@@ -7,7 +8,8 @@ import type {
 } from "./types.js";
 
 export interface QualityPresetSettings {
-  atlasSize: number;
+  /** Texels per world unit; the atlas is sized by scene area. */
+  texelsPerUnit: number;
   hemisphereSize: number;
   bounces: number;
   dilationPasses: number;
@@ -22,7 +24,7 @@ export interface QualityPresetSettings {
 
 export const QUALITY_PRESETS: Readonly<Record<QualityPreset, QualityPresetSettings>> = {
   draft: {
-    atlasSize: 512,
+    texelsPerUnit: 8,
     hemisphereSize: 32,
     bounces: 1,
     dilationPasses: 4,
@@ -35,7 +37,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityPreset, QualityPresetSettin
     pointSegments: 12
   },
   preview: {
-    atlasSize: 1024,
+    texelsPerUnit: 16,
     hemisphereSize: 64,
     bounces: 2,
     dilationPasses: 8,
@@ -48,7 +50,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityPreset, QualityPresetSettin
     pointSegments: 20
   },
   final: {
-    atlasSize: 1024,
+    texelsPerUnit: 32,
     hemisphereSize: 128,
     bounces: 3,
     dilationPasses: 8,
@@ -64,7 +66,12 @@ export const QUALITY_PRESETS: Readonly<Record<QualityPreset, QualityPresetSettin
 
 export interface ResolvedBakeSettings {
   quality: QualityPreset;
-  atlasSize: number;
+  /** Fixed atlas target in texels, or null in density mode. */
+  atlasSize: number | null;
+  /** Requested density in texels per world unit, or null in fixed mode. */
+  texelsPerUnit: number | null;
+  /** Hard cap for both atlas dimensions. */
+  maxSize: number;
   atlasPadding: number;
   hemisphereSize: number;
   bounces: number;
@@ -98,10 +105,14 @@ export function resolveBakeSettings(
   const preset = QUALITY_PRESETS[quality];
   const options = input.options ?? {};
 
-  const atlasSize = input.atlas?.size ?? options.atlasSize ?? preset.atlasSize;
-  if (!Number.isInteger(atlasSize) || atlasSize <= 0) {
-    throw new StudioError(`atlas size ${atlasSize} must be a positive integer`, "validation");
-  }
+  const atlasSizing = resolveAtlasSizing(
+    {
+      size: input.atlas?.size ?? options.atlasSize,
+      texelsPerUnit: input.atlas?.texelsPerUnit ?? options.texelsPerUnit,
+      maxSize: input.atlas?.maxSize ?? options.maxSize
+    },
+    preset.texelsPerUnit
+  );
 
   const atlasPadding = input.atlas?.padding ?? options.atlasPadding ?? 2;
   if (!Number.isInteger(atlasPadding) || atlasPadding < 0 || atlasPadding > 64) {
@@ -163,7 +174,9 @@ export function resolveBakeSettings(
 
   return {
     quality,
-    atlasSize,
+    atlasSize: atlasSizing.size,
+    texelsPerUnit: atlasSizing.texelsPerUnit,
+    maxSize: atlasSizing.maxSize,
     atlasPadding,
     hemisphereSize,
     bounces,

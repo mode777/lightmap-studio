@@ -45,6 +45,7 @@ export function AtlasInspector({ applied }: AtlasInspectorProps) {
           Chart overlay
         </label>
         <span>{`Atlas ${atlas.width} x ${atlas.height}`}</span>
+        <span>{`${atlas.texelsPerUnit.toFixed(1)} texels/unit`}</span>
         <span>{`${atlas.chartCount} charts`}</span>
         <span>{`${atlas.padding} px padding`}</span>
         <span>{`${(atlas.utilization * 100).toFixed(1)}% utilized`}</span>

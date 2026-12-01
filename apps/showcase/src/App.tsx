@@ -16,7 +16,7 @@ import {
 } from "vscode-workbench/react";
 import {
   ATLAS_PADDING_OPTIONS,
-  ATLAS_SIZES,
+  TEXEL_DENSITIES,
   BOUNCE_OPTIONS,
   bakeAmbientOcclusion,
   checkBakeCapabilities,
@@ -67,7 +67,7 @@ export function App() {
   const [bakeMessage, setBakeMessage] = useState<string | null>(null);
   const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [displayMode, setDisplayMode] = useState<DisplayMode>("both");
-  const [atlasSize, setAtlasSize] = useState(1024);
+  const [texelsPerUnit, setTexelsPerUnit] = useState(16);
   const [padding, setPadding] = useState(8);
   const [quality, setQuality] = useState<(typeof QUALITY_PRESETS)[number]>("preview");
   const [bounces, setBounces] = useState(1);
@@ -87,12 +87,12 @@ export function App() {
   const bakingRef = useRef(false);
   const busyRef = useRef(false);
   const settingsRef = useRef<{
-    atlasSize: number;
+    texelsPerUnit: number;
     quality: QualityPreset;
     padding: number;
     bounces: number;
   }>({
-    atlasSize: 1024,
+    texelsPerUnit: 16,
     quality: "preview",
     padding: 8,
     bounces: 1
@@ -124,9 +124,9 @@ export function App() {
     viewportRef.current?.setDisplayMode(mode);
   }, []);
 
-  const applyAtlasSize = useCallback((size: number) => {
-    settingsRef.current.atlasSize = size;
-    setAtlasSize(size);
+  const applyTexelsPerUnit = useCallback((density: number) => {
+    settingsRef.current.texelsPerUnit = density;
+    setTexelsPerUnit(density);
   }, []);
 
   const applyQuality = useCallback((preset: QualityPreset) => {
@@ -153,14 +153,14 @@ export function App() {
       const kind = target?.dataset?.formControl;
       if (!kind) return;
       const value = target?.value ?? "";
-      if (kind === "atlas") applyAtlasSize(Number(value));
+      if (kind === "density") applyTexelsPerUnit(Number(value));
       else if (kind === "padding") applyPadding(Number(value));
       else if (kind === "quality") applyQuality(value as QualityPreset);
       else if (kind === "bounces") applyBounces(Number(value));
     };
     document.addEventListener("change", onChange, true);
     return () => document.removeEventListener("change", onChange, true);
-  }, [applyAtlasSize, applyBounces, applyPadding, applyQuality]);
+  }, [applyTexelsPerUnit, applyBounces, applyPadding, applyQuality]);
 
   // Viewport lifecycle.
   useEffect(() => {
@@ -433,7 +433,8 @@ export function App() {
             height: appliedRef.current.scene.atlas.height,
             chartCount: appliedRef.current.scene.atlas.chartCount,
             utilization: appliedRef.current.scene.atlas.utilization,
-            padding: appliedRef.current.scene.atlas.padding
+            padding: appliedRef.current.scene.atlas.padding,
+            texelsPerUnit: appliedRef.current.scene.atlas.texelsPerUnit
           }
         : null
     };
@@ -764,20 +765,20 @@ export function App() {
             <div className="bake-panel">
               <vscode-form-container>
                 <vscode-form-group variant="settings-group">
-                  <vscode-label>Atlas size</vscode-label>
+                  <vscode-label>Texel density</vscode-label>
                   <vscode-single-select
-                    data-form-control="atlas"
-                    value={String(atlasSize)}
+                    data-form-control="density"
+                    value={String(texelsPerUnit)}
                     disabled={bakeStatus === "running"}
                   >
-                    {ATLAS_SIZES.map((size) => (
-                      <vscode-option key={size} value={String(size)}>
-                        {`${size} x ${size}`}
+                    {TEXEL_DENSITIES.map((density) => (
+                      <vscode-option key={density} value={String(density)}>
+                        {`${density} texels/unit`}
                       </vscode-option>
                     ))}
                   </vscode-single-select>
                   <vscode-form-helper>
-                    Resolution of the shared atlas texture.
+                    Texels per world unit. The shared atlas grows with the scene.
                   </vscode-form-helper>
                 </vscode-form-group>
                 <vscode-form-group variant="settings-group">

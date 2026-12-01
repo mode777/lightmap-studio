@@ -1,3 +1,7 @@
+import {
+  DEFAULT_UNWRAP_TEXELS_PER_UNIT,
+  resolveAtlasSizing
+} from "./atlas.js";
 import { createBakeHarness, type BakeHarness } from "./bake/harness.js";
 import { BakeError, type BakeObject, type BakeScene, type BakeSnapshot } from "./bake/types.js";
 import { abortError, isAbortError, StudioError, type StudioErrorCode } from "./errors.js";
@@ -21,7 +25,7 @@ export async function createStudio(options: StudioOptions = {}): Promise<Studio>
 }
 
 class StudioImpl implements Studio {
-  readonly version = "0.2.0";
+  readonly version = "0.3.0";
   readonly options: StudioOptions;
 
   private readonly loader: StudioLoader;
@@ -48,12 +52,21 @@ class StudioImpl implements Studio {
 
   async unwrap(meshes: MeshInput[], options: UnwrapOptions = {}): Promise<UnwrappedScene> {
     if (this.disposedState) throw new StudioError("studio has been disposed", "disposed");
-    const size = options.size ?? 1024;
     try {
+      const sizing = resolveAtlasSizing(
+        {
+          size: options.size,
+          texelsPerUnit: options.texelsPerUnit,
+          maxSize: options.maxSize
+        },
+        DEFAULT_UNWRAP_TEXELS_PER_UNIT
+      );
       const module = await this.loader.loadXAtlas();
       return unwrapMeshes(meshes, {
         module,
-        size,
+        size: sizing.size ?? undefined,
+        texelsPerUnit: sizing.texelsPerUnit ?? undefined,
+        maxSize: sizing.maxSize,
         padding: options.padding ?? 2,
         label: "studio"
       });
@@ -99,7 +112,10 @@ class StudioImpl implements Studio {
       const xatlas = await this.loader.loadXAtlas();
       const unwrapped = unwrapMeshes(input.meshes, {
         module: xatlas,
-        size: settings.atlasSize,
+        ...(settings.atlasSize !== null
+          ? { size: settings.atlasSize }
+          : { texelsPerUnit: settings.texelsPerUnit ?? undefined }),
+        maxSize: settings.maxSize,
         padding: settings.atlasPadding,
         label: "studio"
       });

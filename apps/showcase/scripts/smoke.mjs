@@ -217,9 +217,9 @@ async function main() {
         .map((element) => element.textContent?.trim() ?? "")
         .join(" ");
       return {
-        leftHasBakeOptions: Boolean(left?.querySelector('[data-form-control="atlas"]')),
+        leftHasBakeOptions: Boolean(left?.querySelector('[data-form-control="density"]')),
         leftHasBakeActions: /Bake AO|Export/.test(leftText),
-        rightHasBakeOptions: ["atlas", "padding", "quality", "bounces"].every((control) =>
+        rightHasBakeOptions: ["density", "padding", "quality", "bounces"].every((control) =>
           Boolean(right?.querySelector(`[data-form-control="${control}"]`))
         ),
         bakeButtonInViewport: Boolean(viewport?.querySelector('[data-view-action="bake"]'))
@@ -505,6 +505,16 @@ async function main() {
         `atlas padding ${stateAfterBake.atlas.padding} != configured ${stateAfterBake.bakeSettings.padding}`
       );
     }
+    if (!(stateAfterBake.atlas.texelsPerUnit > 0)) {
+      throw new Error(
+        `atlas reports no effective density: ${JSON.stringify(stateAfterBake.atlas)}`
+      );
+    }
+    if (stateAfterBake.atlas.texelsPerUnit > stateAfterBake.bakeSettings.texelsPerUnit) {
+      throw new Error(
+        `effective density ${stateAfterBake.atlas.texelsPerUnit} exceeds requested ${stateAfterBake.bakeSettings.texelsPerUnit}`
+      );
+    }
     if (atlasView.width !== stateAfterBake.atlas.width) {
       throw new Error(
         `atlas tab canvas is ${atlasView.width}px wide, expected ${stateAfterBake.atlas.width}`
@@ -515,8 +525,8 @@ async function main() {
         `atlas tab canvas is ${atlasView.height}px high, expected ${stateAfterBake.atlas.height}`
       );
     }
-    if (!atlasView.meta.includes("charts")) {
-      throw new Error(`atlas tab is missing chart metadata: ${JSON.stringify(atlasView)}`);
+    if (!atlasView.meta.includes("charts") || !atlasView.meta.includes("texels/unit")) {
+      throw new Error(`atlas tab is missing chart or density metadata: ${JSON.stringify(atlasView)}`);
     }
     await shot("05b-atlas-view.png");
     await page.click('[data-stage-tab="viewport"]');

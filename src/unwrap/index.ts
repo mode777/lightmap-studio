@@ -1,6 +1,11 @@
-import type { Mesh, XAtlasModule } from "xatlas-wasm";
+import type { Mesh, PackOptions, XAtlas, XAtlasModule } from "xatlas-wasm";
 import { AddMeshError } from "xatlas-wasm";
 
+import {
+  DEFAULT_UNWRAP_TEXELS_PER_UNIT,
+  resolveAtlasSizing,
+  type ResolvedAtlasSizing
+} from "../atlas.js";
 import type {
   AtlasMetadata,
   MeshInput,
@@ -13,6 +18,9 @@ export const UV_MAX = 1 - 1e-6;
 const UV_AREA_EPSILON = 1e-14;
 /** `Uint32Array` encoding of xatlas's `chartIndex === -1` (not in any chart). */
 const UNCHARTED = 0xffffffff;
+const MAX_PACK_ATTEMPTS = 4;
+/** Absorb non-linear packing when the cap forces a density reduction. */
+const CAP_MARGIN = 0.98;
 
 /**
  * Normalize an xatlas texel coordinate. The lightmapper's positive-mod maps
@@ -34,7 +42,12 @@ export function normalizeAtlasUv(texel: number, size: number): number {
 
 export interface UnwrapMeshesOptions {
   module: XAtlasModule;
-  size: number;
+  /** Fixed atlas target; mutually exclusive with `texelsPerUnit`. */
+  size?: number;
+  /** Texels per world unit; defaults to the preview density (16). */
+  texelsPerUnit?: number;
+  /** Hard cap for both atlas dimensions; defaults to 4096. */
+  maxSize?: number;
   /** Chart padding in texels; defaults to 2. */
   padding?: number;
   label?: string;
@@ -47,9 +60,14 @@ export function unwrapMeshes(
 ): UnwrappedScene {
   const label = options.label ?? "scene";
   if (meshes.length === 0) throw new Error(`${label}: no lit meshes to unwrap`);
-  if (!Number.isInteger(options.size) || options.size <= 0) {
-    throw new Error(`${label}: invalid atlas size ${options.size}`);
-  }
+  const sizing = resolveAtlasSizing(
+    {
+      size: options.size,
+      texelsPerUnit: options.texelsPerUnit,
+      maxSize: options.maxSize
+    },
+    DEFAULT_UNWRAP_TEXELS_PER_UNIT
+  );
   const padding = options.padding ?? 2;
   if (!Number.isInteger(padding) || padding < 0 || padding > 64) {
     throw new Error(`${label}: atlas padding ${padding} must be an integer in [0, 64]`);
@@ -72,15 +90,7 @@ export function unwrapMeshes(
       }
     }
 
-    atlas.generate(
-      { maxIterations: 1 },
-      {
-        resolution: options.size,
-        padding,
-        bilinear: true,
-        blockAlign: true
-      }
-    );
+    packAtlas(atlas, sizing, padding, label);
 
     if (atlas.meshCount !== meshes.length) {
       throw new Error(
@@ -103,12 +113,56 @@ export function unwrapMeshes(
       height: atlas.height,
       chartCount: atlas.chartCount,
       utilization: atlas.getUtilization(0),
-      padding
+      padding,
+      texelsPerUnit: atlas.texelsPerUnit
     };
 
     return { litObjects, emissiveObjects: [], atlas: metadata };
   } finally {
     atlas.destroy();
+  }
+}
+
+/**
+ * Pack one atlas in the requested sizing mode, reducing the target if the
+ * packed bounds exceed `maxSize`. The retry keeps capped bakes deterministic:
+ * the size sequence depends only on the input, never on wall-clock state.
+ */
+function packAtlas(
+  atlas: XAtlas,
+  sizing: ResolvedAtlasSizing,
+  padding: number,
+  label: string
+): void {
+  const densityMode = sizing.size === null;
+  let target = sizing.size ?? sizing.texelsPerUnit ?? 1;
+
+  for (let attempt = 0; attempt < MAX_PACK_ATTEMPTS; attempt += 1) {
+    const packOptions: PackOptions = {
+      padding,
+      bilinear: true,
+      blockAlign: true,
+      ...(densityMode
+        ? { resolution: 0, texelsPerUnit: target }
+        : { resolution: Math.max(1, Math.round(target)) })
+    };
+    atlas.generate({ maxIterations: 1 }, packOptions);
+
+    const largest = Math.max(atlas.width, atlas.height);
+    if (largest <= sizing.maxSize) return;
+
+    const scaled = target * (sizing.maxSize / largest) * CAP_MARGIN;
+    const next = densityMode ? scaled : Math.max(1, Math.floor(scaled));
+    if (!(next < target)) break;
+    target = next;
+  }
+
+  const width = atlas.width;
+  const height = atlas.height;
+  if (Math.max(width, height) > sizing.maxSize) {
+    throw new Error(
+      `${label}: atlas ${width}x${height} exceeds maxSize ${sizing.maxSize}`
+    );
   }
 }
 

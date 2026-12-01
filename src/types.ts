@@ -81,6 +81,8 @@ export interface AtlasMetadata {
   utilization: number;
   /** xatlas chart padding in texels. */
   padding: number;
+  /** Effective texels per world unit after packing and any `maxSize` cap. */
+  texelsPerUnit: number;
 }
 
 export interface UnwrappedObject {
@@ -175,6 +177,10 @@ export interface EnvironmentPrefilterOptions {
 
 export interface BakeOverrides {
   atlasSize?: number;
+  /** Texels per world unit; mutually exclusive with `atlasSize`. */
+  texelsPerUnit?: number;
+  /** Hard cap for both atlas dimensions; defaults to 4096. */
+  maxSize?: number;
   hemisphereSize?: number;
   bounces?: number;
   dilationPasses?: number;
@@ -197,7 +203,11 @@ export interface BakeInput {
   /** Lit meshes. Each receives a region of the shared atlas. */
   meshes: MeshInput[];
   lighting?: LightingInput;
-  atlas?: { size?: number; padding?: number };
+  /**
+   * Shared atlas sizing. Supply either a fixed `size` or a `texelsPerUnit`
+   * density; `maxSize` caps both dimensions.
+   */
+  atlas?: { size?: number; texelsPerUnit?: number; maxSize?: number; padding?: number };
   /** Defaults to "preview". */
   quality?: QualityPreset;
   options?: BakeOverrides;
@@ -208,8 +218,12 @@ export interface BakeInput {
 }
 
 export interface UnwrapOptions {
-  /** Shared atlas size in texels; defaults to the preview preset or 1024. */
+  /** Fixed shared atlas size in texels; mutually exclusive with `texelsPerUnit`. */
   size?: number;
+  /** Texels per world unit; defaults to the preview density (16). */
+  texelsPerUnit?: number;
+  /** Hard cap for both atlas dimensions; defaults to 4096. */
+  maxSize?: number;
   /** xatlas chart padding in texels; defaults to 2. */
   padding?: number;
 }
