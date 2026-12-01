@@ -17,7 +17,7 @@
 
 - [x] 3.1 Pass resolved density and cap through `studio.bake` and `studio.unwrap` and return the effective density in results; verify typecheck and the unwrap/unit suites.
 - [x] 3.2 Replace the showcase atlas-size dropdown with a density selector (8/16/32/64), pass `atlas.texelsPerUnit`, show the effective density in the atlas inspector and update the test hook; verify showcase `npm run typecheck && npm test && npm run build`.
-- [ ] 3.3 Update any showcase smoke expectations that assume a fixed atlas size; verify the smoke on the verification server or in CI.
+- [x] 3.3 Update any showcase smoke expectations that assume a fixed atlas size; verify the smoke on the verification server or in CI.
 
 ## 4. Verification and release
 
@@ -25,8 +25,8 @@
 - [x] 4.2 Run `npm run test:consumer` and `npm run test:pack`, updating the hardcoded `0.2.0` expectations; verify both pass.
 - [x] 4.3 Run the headless bake suite (`npm run test:headless`) on the verification server or in CI, covering a non-power-of-two atlas and a capped density.
 - [x] 4.4 Bump `package.json` and `StudioImpl.version` to `0.3.0`, update the README pre-1.0 note and remaining version expectations; verify `scripts/check-release-version.mjs` accepts `v0.3.0`.
-- [ ] 4.5 Commit the change and push it to `Main`; verify the CI workflow passes.
-- [ ] 4.6 Tag `v0.3.0` and push the tag; verify the Release workflow publishes to npm and `npm view lightmap-studio@0.3.0` reports the new version.
+- [x] 4.5 Commit the change and push it to `Main`; verify the CI workflow passes.
+- [x] 4.6 Tag `v0.3.0` and push the tag; verify the Release workflow publishes to npm and `npm view lightmap-studio@0.3.0` reports the new version.
 
 ## Workflow follow-up
 
