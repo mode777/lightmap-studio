@@ -36,6 +36,11 @@ export interface BakeEmissiveObject extends BakeObjectBase {
   emissive: Vec3;
 }
 
+/** A bake-only black absorber. It is drawn for depth but never unwrapped. */
+export interface BakeOccluderObject extends BakeObjectBase {
+  kind: "occluder";
+}
+
 export type BakeObject = BakeLitObject | BakeEmissiveObject;
 
 export type BakeEnvironment = EnvironmentInput;
@@ -44,6 +49,8 @@ export interface BakeScene {
   atlas: { width: number; height: number };
   ambient: Vec3;
   objects: BakeObject[];
+  /** Bake-only black absorbers; excluded from counts and the lightmap atlas. */
+  occluders?: BakeOccluderObject[];
   /** Optional equirectangular environment drawn as the bake skybox. */
   environment?: BakeEnvironment;
   /** Scene-level hemisphere weighting; bake options override it. */

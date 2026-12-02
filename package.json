@@ -1,6 +1,6 @@
 {
   "name": "lightmap-studio",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Engine-agnostic unwrapping and lightmap baking studio built on xatlas-wasm and lightmapper-wasm.",
   "license": "Unlicense",
   "author": "alexander.klingenbeck@gmx.de",

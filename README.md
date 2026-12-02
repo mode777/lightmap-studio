@@ -140,6 +140,53 @@ prefilters the environment to a 128x64 irradiance copy by default. Pass
 `options.environmentPrefilter: false` to draw the full-resolution environment,
 or `{ width, height, radius }` to control the copy.
 
+## Occluders
+
+`BakeInput.occluders` adds bake-only geometry that blocks light without
+entering the unwrap or atlas. This is the supported way to bake contact
+darkening against a ground plane that is not part of the model:
+
+```ts
+const result = await studio.bake({
+  meshes,
+  occluders: [
+    { name: "ground", positions, normals, indices }
+  ],
+  lighting: { environment, ambient: [0, 0, 0] },
+  atlas: { texelsPerUnit: 16 }
+});
+```
+
+An occluder is:
+
+```ts
+interface OccluderMeshInput {
+  name?: string;
+  positions: Float32Array; // world space
+  normals: Float32Array;
+  indices: Uint16Array | Uint32Array;
+}
+```
+
+Occluders have no UVs or albedo. They are never unwrapped, never receive an
+atlas region, and do not affect atlas size, chart count, utilization, padding
+or effective texel density. They stay out of `result.scene.litObjects` and
+`result.scene.emissiveObjects`, do not contribute to `objectCount` or
+`triangleCount`, and are not echoed in a result collection; callers already
+own the arrays they supplied.
+
+Each occluder is drawn as opaque black, depth-writing geometry in every
+hemisphere pass. It blocks both direct and indirect light but reflects none.
+With `bounces > 1` an occluder therefore absorbs light instead of bouncing it;
+occluder albedo is out of scope. Face culling is disabled during the bake, so a
+single-sided ground plane blocks light regardless of winding. Keep occluders
+slightly offset from lit surfaces to avoid z-fighting, and inside the bake's
+`zNear`/`zFar` range so rays can reach them.
+
+Use `occluders` instead of the old zero-radiance emitter trick. Emitters with
+`emissive: [0, 0, 0]` remain accepted for compatibility, but their depth-writing
+behavior is not the documented occlusion mechanism.
+
 ## Wasm assets
 
 Both modules load lazily: `createStudio()` fetches nothing, `unwrap()` loads
@@ -298,9 +345,9 @@ CHROME_SHELL_PATH=... npm run test:headless
 `test:consumer` installs the packed tarball, builds an application that
 imports `lightmap-studio`, asserts that both wasm assets are emitted and
 unwraps in headless Chrome. The headless suite covers the bake result,
-point-light falloff, deterministic repeat bakes, abort, busy rejection, float
-preflight and disposal. CI runs the same gates on Node 24 with pinned
-`chrome-headless-shell` 131 and ANGLE SwiftShader.
+point-light falloff, occluder behavior, deterministic repeat bakes, abort,
+busy rejection, float preflight and disposal. CI runs the same gates on Node 24
+with pinned `chrome-headless-shell` 131 and ANGLE SwiftShader.
 
 ## Releases
 

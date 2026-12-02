@@ -1,7 +1,7 @@
 // Fail a release when the pushed tag and package.json version disagree.
 //
-//   node scripts/check-release-version.mjs v0.3.0
-//   GITHUB_REF_NAME=v0.3.0 node scripts/check-release-version.mjs
+//   node scripts/check-release-version.mjs v0.4.0
+//   GITHUB_REF_NAME=v0.4.0 node scripts/check-release-version.mjs
 
 import { readFileSync } from "node:fs";
 

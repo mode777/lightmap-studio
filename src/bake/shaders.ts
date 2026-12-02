@@ -28,6 +28,10 @@ uniform int u_mode;
 out vec4 o_color;
 
 void main() {
+  if (u_mode == 2) {
+    o_color = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
   vec3 color = u_mode == 0
     ? texture(u_lightmap, v_uv).rgb * u_color
     : u_color;

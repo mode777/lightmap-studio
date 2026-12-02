@@ -27,6 +27,8 @@ import {
   type BakeHarnessOptions,
   type BakeLitObject,
   type BakeObject,
+  type BakeObjectBase,
+  type BakeOccluderObject,
   type BakeOptions,
   type BakeProgress,
   type BakeSnapshot,
@@ -43,7 +45,7 @@ export interface BakeHarness {
 }
 
 interface GpuObject {
-  object: BakeObject;
+  object: BakeObject | BakeOccluderObject;
   buffers: BufferSet;
   uv: Float32Array;
 }
@@ -59,6 +61,7 @@ interface HeapObject {
 interface ValidatedScene {
   lit: BakeLitObject[];
   emissive: BakeEmissiveObject[];
+  occluders: BakeOccluderObject[];
   triangleCount: number;
 }
 
@@ -219,6 +222,20 @@ export async function createBakeHarness(options: BakeHarnessOptions = {}): Promi
             buffers: createBufferSet(gl, object.positions, object.normals, uvs, object.indices)
           });
         }
+        for (const occluder of validated.occluders) {
+          const uvs = new Float32Array((occluder.positions.length / 3) * 2);
+          gpuObjects.push({
+            object: occluder,
+            uv: uvs,
+            buffers: createBufferSet(
+              gl,
+              occluder.positions,
+              occluder.normals,
+              uvs,
+              occluder.indices
+            )
+          });
+        }
 
         texture = createFloatTexture(
           gl,
@@ -274,9 +291,14 @@ export async function createBakeHarness(options: BakeHarnessOptions = {}): Promi
           gl.bindTexture(gl.TEXTURE_2D, texture);
           for (const gpu of gpuObjects) {
             const object = gpu.object;
-            const color = object.kind === "lit" ? object.albedo : object.emissive;
-            gl.uniform3f(uniforms.color, color[0], color[1], color[2]);
-            gl.uniform1i(uniforms.mode, object.kind === "lit" ? 0 : 1);
+            if (object.kind === "occluder") {
+              gl.uniform3f(uniforms.color, 0, 0, 0);
+              gl.uniform1i(uniforms.mode, 2);
+            } else {
+              const color = object.kind === "lit" ? object.albedo : object.emissive;
+              gl.uniform3f(uniforms.color, color[0], color[1], color[2]);
+              gl.uniform1i(uniforms.mode, object.kind === "lit" ? 0 : 1);
+            }
             gl.bindVertexArray(gpu.buffers.vao);
             gl.drawElements(gl.TRIANGLES, gpu.object.indices.length, gl.UNSIGNED_INT, 0);
           }
@@ -486,23 +508,7 @@ function validateBakeScene(scene: BakeScene): ValidatedScene {
     const object = scene.objects[index];
     const label = object.name || `object ${index}`;
     if (!object.name) object.name = label;
-    const vertexCount = object.positions.length / 3;
-    if (vertexCount === 0 || object.positions.length % 3 !== 0) {
-      throw new BakeError(`${label}: positions must be a non-empty xyz array`, "validation");
-    }
-    if (object.normals.length !== object.positions.length) {
-      throw new BakeError(`${label}: normals must match positions`, "validation");
-    }
-    if (object.indices.length === 0 || object.indices.length % 3 !== 0) {
-      throw new BakeError(`${label}: indices must be a non-empty triangle list`, "validation");
-    }
-    assertFinite(object.positions, `${label} positions`);
-    assertFinite(object.normals, `${label} normals`);
-    for (let i = 0; i < object.indices.length; i += 1) {
-      if (object.indices[i] >= vertexCount) {
-        throw new BakeError(`${label}: index ${object.indices[i]} is out of range`, "validation");
-      }
-    }
+    const vertexCount = validateGeometry(object, label);
     triangleCount += object.indices.length / 3;
 
     if (object.kind === "lit") {
@@ -530,8 +536,38 @@ function validateBakeScene(scene: BakeScene): ValidatedScene {
     }
   }
 
+  const occluders: BakeOccluderObject[] = [];
+  for (let index = 0; index < (scene.occluders?.length ?? 0); index += 1) {
+    const occluder = scene.occluders![index];
+    const label = occluder.name || `occluder ${index + 1}`;
+    if (!occluder.name) occluder.name = label;
+    validateGeometry(occluder, label);
+    occluders.push(occluder);
+  }
+
   if (lit.length === 0) throw new BakeError("scene has no lit objects to bake", "validation");
-  return { lit, emissive, triangleCount };
+  return { lit, emissive, occluders, triangleCount };
+}
+
+function validateGeometry(object: BakeObjectBase, label: string): number {
+  const vertexCount = object.positions.length / 3;
+  if (vertexCount === 0 || object.positions.length % 3 !== 0) {
+    throw new BakeError(`${label}: positions must be a non-empty xyz array`, "validation");
+  }
+  if (object.normals.length !== object.positions.length) {
+    throw new BakeError(`${label}: normals must match positions`, "validation");
+  }
+  if (object.indices.length === 0 || object.indices.length % 3 !== 0) {
+    throw new BakeError(`${label}: indices must be a non-empty triangle list`, "validation");
+  }
+  assertFinite(object.positions, `${label} positions`);
+  assertFinite(object.normals, `${label} normals`);
+  for (let i = 0; i < object.indices.length; i += 1) {
+    if (object.indices[i] >= vertexCount) {
+      throw new BakeError(`${label}: index ${object.indices[i]} is out of range`, "validation");
+    }
+  }
+  return vertexCount;
 }
 
 function assertFinite(values: Float32Array, label: string): void {

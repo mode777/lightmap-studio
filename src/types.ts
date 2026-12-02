@@ -30,6 +30,18 @@ export interface EmissiveMeshInput {
 }
 
 /**
+ * A bake-only occlusion mesh. Geometry is in world space and is drawn as an
+ * opaque black absorber in every hemisphere pass; it is never unwrapped and
+ * needs no UVs or albedo.
+ */
+export interface OccluderMeshInput {
+  name?: string;
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint16Array | Uint32Array;
+}
+
+/**
  * Linear equirectangular radiance in bottom-up row order: row 0 is the south
  * pole (v = 0), the last row is the north pole (v = 1).
  */
@@ -202,6 +214,12 @@ export interface BakeOverrides {
 export interface BakeInput {
   /** Lit meshes. Each receives a region of the shared atlas. */
   meshes: MeshInput[];
+  /**
+   * Bake-only geometry that blocks light. Occluders are black absorbers drawn
+   * in every hemisphere pass; they are never unwrapped, never enter the atlas,
+   * and are omitted from the result scene and its counts.
+   */
+  occluders?: OccluderMeshInput[];
   lighting?: LightingInput;
   /**
    * Shared atlas sizing. Supply either a fixed `size` or a `texelsPerUnit`

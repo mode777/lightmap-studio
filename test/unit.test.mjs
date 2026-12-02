@@ -8,6 +8,7 @@ import {
   decodeHdr,
   flipRowsBottomUp,
   normalizeLighting,
+  normalizeOccluders,
   prefilterEnvironment,
   resolveBakeSettings,
   validateEnvironment
@@ -19,6 +20,15 @@ function environment(overrides = {}) {
     height: 1,
     data: new Float32Array([1, 0.5, 0.25, 1, 0, 0.5, 1, 1]),
     intensity: 1,
+    ...overrides
+  };
+}
+
+function occluder(overrides = {}) {
+  return {
+    positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]),
+    normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]),
+    indices: new Uint32Array([0, 1, 2]),
     ...overrides
   };
 }
@@ -194,6 +204,57 @@ test("point lights and emitters are normalized into emissive objects", () => {
   assert.equal(normalized.emitters.length, 2);
   assert.equal(normalized.emitters[0].source, "emitter");
   assert.equal(normalized.emitters[1].source, "point");
+});
+
+test("occluders are normalized without UVs or albedo", () => {
+  const source = occluder({ name: "ground" });
+  const normalized = normalizeOccluders([source]);
+  assert.equal(normalized.length, 1);
+  assert.equal(normalized[0].kind, "occluder");
+  assert.equal(normalized[0].name, "ground");
+  assert.equal(normalized[0].positions, source.positions);
+  assert.equal(normalized[0].normals, source.normals);
+  assert.ok(normalized[0].indices instanceof Uint32Array);
+  assert.deepEqual(Array.from(normalized[0].indices), [0, 1, 2]);
+  assert.deepEqual(normalizeOccluders(undefined), []);
+  assert.deepEqual(normalizeOccluders([]), []);
+  assert.equal(normalizeOccluders([occluder()])[0].name, "occluder 1");
+});
+
+test("invalid occluder geometry is rejected", () => {
+  const validation = { code: "validation" };
+  assert.throws(
+    () => normalizeOccluders([occluder({ positions: new Float32Array() })]),
+    (error) => error instanceof StudioError && error.code === validation.code && /positions/.test(error.message)
+  );
+  assert.throws(
+    () => normalizeOccluders([occluder({ positions: new Float32Array([0, 0, 0, 1, 0]) })]),
+    /positions must be a non-empty xyz array/
+  );
+  assert.throws(
+    () => normalizeOccluders([occluder({ normals: new Float32Array([0, 1, 0]) })]),
+    /normals must match positions/
+  );
+  assert.throws(
+    () => normalizeOccluders([occluder({ indices: new Uint32Array() })]),
+    /indices must be a non-empty triangle list/
+  );
+  assert.throws(
+    () => normalizeOccluders([occluder({ indices: new Uint32Array([0, 1]) })]),
+    /indices must be a non-empty triangle list/
+  );
+  assert.throws(
+    () => normalizeOccluders([occluder({ indices: new Uint32Array([0, 1, 3]) })]),
+    /index 3 is out of range/
+  );
+
+  const badPositions = occluder();
+  badPositions.positions[0] = Number.NaN;
+  assert.throws(() => normalizeOccluders([badPositions]), /positions: non-finite value/);
+
+  const badNormals = occluder();
+  badNormals.normals[0] = Number.POSITIVE_INFINITY;
+  assert.throws(() => normalizeOccluders([badNormals]), /normals: non-finite value/);
 });
 
 test("HDR decoding reads a minimal flat RGBE image", () => {

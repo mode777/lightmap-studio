@@ -22,6 +22,7 @@ export {
   type NormalizedLighting,
   type NormalizeLightingOptions
 } from "./lighting.js";
+export { normalizeOccluders } from "./occluders.js";
 export {
   UV_MAX,
   normalizeAtlasUv,
@@ -54,6 +55,7 @@ export {
   type BakeHarnessOptions,
   type BakeLitObject,
   type BakeObject,
+  type BakeOccluderObject,
   type BakeOptions,
   type BakeProgress,
   type BakeScene,
@@ -79,6 +81,7 @@ export type {
   HemisphereWeight,
   LightingInput,
   MeshInput,
+  OccluderMeshInput,
   PointLightInfo,
   PointLightInput,
   QualityPreset,

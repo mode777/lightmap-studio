@@ -3,10 +3,11 @@ import {
   resolveAtlasSizing
 } from "./atlas.js";
 import { createBakeHarness, type BakeHarness } from "./bake/harness.js";
-import { BakeError, type BakeObject, type BakeScene, type BakeSnapshot } from "./bake/types.js";
+import { BakeError, type BakeObject, type BakeOccluderObject, type BakeScene, type BakeSnapshot } from "./bake/types.js";
 import { abortError, isAbortError, StudioError, type StudioErrorCode } from "./errors.js";
 import { StudioLoader } from "./loader.js";
 import { normalizeLighting, type NormalizedLighting } from "./lighting.js";
+import { normalizeOccluders } from "./occluders.js";
 import { resolveBakeSettings, type ResolvedBakeSettings } from "./presets.js";
 import { unwrapMeshes } from "./unwrap/index.js";
 import type {
@@ -25,7 +26,7 @@ export async function createStudio(options: StudioOptions = {}): Promise<Studio>
 }
 
 class StudioImpl implements Studio {
-  readonly version = "0.3.0";
+  readonly version = "0.4.0";
   readonly options: StudioOptions;
 
   private readonly loader: StudioLoader;
@@ -103,6 +104,7 @@ class StudioImpl implements Studio {
         environmentPrefilter: settings.environmentPrefilter,
         pointSegments: settings.pointSegments
       });
+      const occluders = normalizeOccluders(input.occluders);
 
       const progress = createProgressReporter(input.onProgress, input.meshes.length);
       progress.emit("unwrap", 0.02, 0, 1, 0, input.meshes.length);
@@ -139,7 +141,7 @@ class StudioImpl implements Studio {
       // scene are reproducible.
       lightmapper.lmSeed?.(0);
 
-      const scene = toBakeScene(unwrapped, lighting, settings);
+      const scene = toBakeScene(unwrapped, lighting, occluders, settings);
       const snapshot = await this.harness.bake(scene, {
         hemisphereSize: settings.hemisphereSize,
         bounces: settings.bounces,
@@ -238,6 +240,7 @@ class StudioImpl implements Studio {
 function toBakeScene(
   unwrapped: UnwrappedScene,
   lighting: NormalizedLighting,
+  occluders: BakeOccluderObject[],
   settings: ResolvedBakeSettings
 ): BakeScene {
   const objects: BakeObject[] = [];
@@ -267,6 +270,7 @@ function toBakeScene(
     atlas: { width: unwrapped.atlas.width, height: unwrapped.atlas.height },
     ambient: lighting.ambient,
     objects,
+    ...(occluders.length > 0 ? { occluders } : {}),
     ...(lighting.environment ? { environment: lighting.environment } : {}),
     hemisphereWeight: settings.hemisphereWeight
   };
